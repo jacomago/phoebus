@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.logging.Level;
 
 /** PV Access structure
@@ -85,6 +86,25 @@ public class PVAStructure extends PVADataWithID
     private final List<PVAData> elements;
 
 
+    /** Decode a complete PVA structure from its type and value encoding.
+     *
+     *  <p>Uses a fresh type registry, so the encoding must be self-contained.
+     *  Reads using the buffer's byte order and advances its position past the structure.
+     *
+     *  @param buffer Buffer positioned at the structure type description
+     *  @return Decoded structure
+     *  @throws Exception on malformed or unsupported PVA data
+     */
+    public static PVAStructure decode(final ByteBuffer buffer) throws Exception
+    {
+        final PVATypeRegistry types = new PVATypeRegistry();
+        if (! (types.decodeType("structure", buffer) instanceof PVAStructure structure))
+            throw new IllegalArgumentException("PVA encoding does not describe a structure");
+
+        structure.decode(types, buffer);
+        return structure;
+    }
+
     /** @param name Name of the structure (may be "")
      *  @param struct_name Type name of the structure (may be "")
      *  @param elements Elements, name may be "", but not <code>null</code>
@@ -122,6 +142,23 @@ public class PVAStructure extends PVADataWithID
             throw new Exception("Incompatible structures, got " + other.elements.size() + " elements but expected " + N);
         for (int i=0; i<N; ++i)
             elements.get(i).setValue(other.elements.get(i));
+    }
+
+    /** Convert the structure and its nested fields to standard Java maps and lists.
+     *
+     *  <p>Structure fields become maps sorted by field name, and PVA arrays become lists.
+     *  Scalars use their Java getter values, including the signed Java representation
+     *  of unsigned integers (also in arrays). A variant union or fixed union becomes a
+     *  single-entry map keyed by {@code any} or {@code union}, respectively. An unset
+     *  variant or unselected union has a null wrapper value; null array elements stay null.
+     *  The conversion does not retain the PVA type schema or serialize to JSON.
+     *
+     *  @return Map containing this structure's fields
+     *  @throws IllegalArgumentException if a field has an unsupported PVA data type
+     */
+    public Map<String, Object> toMap()
+    {
+        return PVAStructureMap.toMap(this);
     }
 
     /** @return Structure type name */
